@@ -6,6 +6,7 @@ import {
   Delete,
   Body,
   Param,
+  Query,
   UseGuards,
   Req,
 } from '@nestjs/common';
@@ -18,6 +19,16 @@ import { TenantGuard } from '../auth/tenant.guard';
 @UseGuards(JwtAuthGuard, TenantGuard)
 export class TimeEntryController {
   constructor(private readonly timeEntryService: TimeEntryService) {}
+
+  @Get('analytics')
+  async getAnalytics(@Req() req: any, @Query('userId') queryUserId?: string) {
+    const user = req.user;
+    const isManagerOrAdmin =
+      user.role === 'ADMIN' || user.role === 'MANAGER' || user.role === 'SUPERADMIN';
+    const tenantId = user.tenantId;
+    const targetUserId = isManagerOrAdmin ? queryUserId || undefined : user.id;
+    return this.timeEntryService.getAnalytics(tenantId, targetUserId);
+  }
 
   @Get()
   async findAll(@Req() req: any) {

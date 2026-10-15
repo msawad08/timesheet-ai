@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   FolderKanban,
   Users,
+  BarChart3,
   Settings,
   LogOut,
 } from 'lucide-react';
@@ -64,6 +65,7 @@ export default function DashboardLayout({
   const getPageTitle = () => {
     if (pathname === '/projects') return 'Project Configurations';
     if (pathname === '/team') return 'Team & Access Management';
+    if (pathname === '/reports') return 'Analytics & Reports';
     if (pathname === '/settings') return 'Settings & Preferences';
     return 'Timesheet Overview';
   };
@@ -119,6 +121,17 @@ export default function DashboardLayout({
               }`}
             >
               <Users className="w-4 h-4" /> Team
+            </Link>
+
+            <Link
+              href="/reports"
+              className={`flex items-center gap-2.5 px-3 py-2 rounded-lg font-medium transition ${
+                pathname === '/reports'
+                  ? 'bg-blue-600 text-white shadow'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800/60'
+              }`}
+            >
+              <BarChart3 className="w-4 h-4" /> Reports
             </Link>
 
             <Link

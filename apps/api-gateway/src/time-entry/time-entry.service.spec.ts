@@ -204,4 +204,85 @@ describe('TimeEntryService Unit Tests', () => {
       ).rejects.toThrow(ForbiddenException);
     });
   });
+
+  describe('getAnalytics', () => {
+    it('should aggregate total hours, project breakdown and daily velocity', async () => {
+      const mockEntries = [
+        {
+          id: 'e1',
+          userId: 'user-1',
+          projectId: 'p1',
+          durationMinutes: 120,
+          date: new Date('2026-10-01T09:00:00Z'),
+          project: { id: 'p1', name: 'Backend API' },
+        },
+        {
+          id: 'e2',
+          userId: 'user-1',
+          projectId: 'p2',
+          durationMinutes: 60,
+          date: new Date('2026-10-01T14:00:00Z'),
+          project: { id: 'p2', name: 'Frontend App' },
+        },
+        {
+          id: 'e3',
+          userId: 'user-1',
+          projectId: 'p1',
+          durationMinutes: 60,
+          date: new Date('2026-10-02T10:00:00Z'),
+          project: { id: 'p1', name: 'Backend API' },
+        },
+      ];
+
+      prisma.timeEntry.findMany.mockResolvedValue(mockEntries);
+
+      const result = await service.getAnalytics('tenant-123', 'user-1');
+
+      expect(prisma.timeEntry.findMany).toHaveBeenCalledWith({
+        where: {
+          project: { tenantId: 'tenant-123' },
+          userId: 'user-1',
+        },
+        include: {
+          project: {
+            select: { id: true, name: true },
+          },
+        },
+        orderBy: { date: 'asc' },
+      });
+
+      expect(result.totalEntries).toBe(3);
+      expect(result.totalMinutes).toBe(240);
+      expect(result.totalHours).toBe(4);
+      expect(result.projectBreakdown).toHaveLength(2);
+
+      const p1 = result.projectBreakdown.find((p) => p.id === 'p1');
+      expect(p1).toBeDefined();
+      expect(p1?.hours).toBe(3);
+      expect(p1?.percentage).toBe(75);
+
+      const p2 = result.projectBreakdown.find((p) => p.id === 'p2');
+      expect(p2).toBeDefined();
+      expect(p2?.hours).toBe(1);
+      expect(p2?.percentage).toBe(25);
+
+      expect(result.dailyBreakdown).toHaveLength(2);
+      expect(result.dailyBreakdown[0].date).toBe('2026-10-01');
+      expect(result.dailyBreakdown[0].hours).toBe(3);
+      expect(result.dailyBreakdown[1].date).toBe('2026-10-02');
+      expect(result.dailyBreakdown[1].hours).toBe(1);
+    });
+
+    it('should return empty metrics gracefully when no entries exist', async () => {
+      prisma.timeEntry.findMany.mockResolvedValue([]);
+
+      const result = await service.getAnalytics();
+
+      expect(result.totalEntries).toBe(0);
+      expect(result.totalMinutes).toBe(0);
+      expect(result.totalHours).toBe(0);
+      expect(result.projectBreakdown).toEqual([]);
+      expect(result.dailyBreakdown).toEqual([]);
+    });
+  });
 });

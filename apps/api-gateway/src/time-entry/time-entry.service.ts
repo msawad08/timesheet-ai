@@ -105,4 +105,73 @@ export class TimeEntryService {
       where: { id },
     });
   }
+
+  async getAnalytics(tenantId?: string, userId?: string) {
+    const where: any = {};
+    if (tenantId) {
+      where.project = { tenantId };
+    }
+    if (userId) {
+      where.userId = userId;
+    }
+
+    const entries = await this.prisma.timeEntry.findMany({
+      where,
+      include: {
+        project: {
+          select: { id: true, name: true },
+        },
+      },
+      orderBy: { date: 'asc' },
+    });
+
+    const totalMinutes = entries.reduce((sum, e) => sum + e.durationMinutes, 0);
+    const totalHours = Number((totalMinutes / 60).toFixed(2));
+
+    const projectMap = new Map<
+      string,
+      { id: string; name: string; minutes: number; entriesCount: number }
+    >();
+
+    for (const e of entries) {
+      const pid = e.projectId;
+      const pname = e.project?.name || 'Unassigned';
+      const current = projectMap.get(pid) || {
+        id: pid,
+        name: pname,
+        minutes: 0,
+        entriesCount: 0,
+      };
+      current.minutes += e.durationMinutes;
+      current.entriesCount += 1;
+      projectMap.set(pid, current);
+    }
+
+    const projectBreakdown = Array.from(projectMap.values()).map((p) => ({
+      ...p,
+      hours: Number((p.minutes / 60).toFixed(2)),
+      percentage: totalMinutes > 0 ? Math.round((p.minutes / totalMinutes) * 100) : 0,
+    }));
+
+    const dailyMap = new Map<string, number>();
+    for (const e of entries) {
+      const dateKey = e.date.toISOString().split('T')[0];
+      dailyMap.set(dateKey, (dailyMap.get(dateKey) || 0) + e.durationMinutes);
+    }
+
+    const dailyBreakdown = Array.from(dailyMap.entries()).map(([date, minutes]) => ({
+      date,
+      minutes,
+      hours: Number((minutes / 60).toFixed(2)),
+    }));
+
+    return {
+      totalEntries: entries.length,
+      totalMinutes,
+      totalHours,
+      projectBreakdown,
+      dailyBreakdown,
+    };
+  }
 }
+
