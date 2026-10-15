@@ -1,0 +1,211 @@
+version: '3.8'
+
+networks:
+  timesheet-production-net:
+    driver: bridge
+
+services:
+  postgres:
+    image: ankane/pgvector:v0.5.1
+    container_name: timesheet-prod-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-timesheet_admin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-SecretPassword123}
+      POSTGRES_DB: ${POSTGRES_DB:-timesheet_db}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - prod_postgres_data:/var/lib/postgresql/data
+    networks:
+      - timesheet-production-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-timesheet_admin} -d ${POSTGRES_DB:-timesheet_db}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  redis:
+    image: redis:7-alpine
+    container_name: timesheet-prod-redis
+    restart: unless-stopped
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-SecretRedisPass123}
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - prod_redis_data:/data
+    networks:
+      - timesheet-production-net
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-SecretRedisPass123}", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: timesheet-prod-ollama
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - prod_ollama_storage:/root/.ollama
+    networks:
+      - timesheet-production-net
+    entrypoint: >
+      /bin/sh -c "
+      ollama serve &
+      sleep 5 &&
+      ollama pull qwen2.5:7b &&
+      ollama pull nomic-embed-text &&
+      wait
+      "
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  db-migrate:
+    build:
+      context: .
+      dockerfile: ./apps/api-gateway/Dockerfile
+    container_name: timesheet-prod-db-migrate
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-timesheet_admin}:${POSTGRES_PASSWORD:-SecretPassword123}@postgres:5432/${POSTGRES_DB:-timesheet_db}?schema=public
+    networks:
+      - timesheet-production-net
+    command: ["npx", "prisma", "migrate", "deploy", "--schema=libs/core-prisma/prisma/schema.prisma"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "5m"
+        max-file: "2"
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: ./apps/api-gateway/Dockerfile
+    container_name: timesheet-prod-api-gateway
+    restart: unless-stopped
+    ports:
+      - "${GATEWAY_PORT:-3001}:3001"
+    environment:
+      - NODE_ENV=production
+      - PORT=3001
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-timesheet_admin}:${POSTGRES_PASSWORD:-SecretPassword123}@postgres:5432/${POSTGRES_DB:-timesheet_db}?schema=public
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-SecretRedisPass123}@redis:6379
+      - JWT_SECRET=${JWT_SECRET:-ProductionSuperSecretJWTKey987654321}
+      - ENV_MODE=${ENV_MODE:-SAAS}
+    networks:
+      - timesheet-production-net
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      db-migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:3001/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "15m"
+        max-file: "5"
+
+  ai-worker:
+    build:
+      context: .
+      dockerfile: ./apps/ai-worker/Dockerfile
+    container_name: timesheet-prod-ai-worker
+    restart: unless-stopped
+    ports:
+      - "${AI_WORKER_PORT:-3002}:3002"
+    environment:
+      - NODE_ENV=production
+      - PORT=3002
+      - GATEWAY_SESSION_URL=http://api-gateway:3001/api/auth/validate-session
+      - OLLAMA_URL=http://ollama:11434
+      - OLLAMA_MODEL=qwen2.5:7b
+      - OLLAMA_EMBED_MODEL=nomic-embed-text
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-timesheet_admin}:${POSTGRES_PASSWORD:-SecretPassword123}@postgres:5432/${POSTGRES_DB:-timesheet_db}?schema=public
+    networks:
+      - timesheet-production-net
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ollama:
+        condition: service_started
+      db-migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:3002/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "15m"
+        max-file: "5"
+
+  web-client:
+    build:
+      context: .
+      dockerfile: ./apps/web/Dockerfile
+      args:
+        - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:3001}
+        - NEXT_PUBLIC_GATEWAY_URL=${NEXT_PUBLIC_GATEWAY_URL:-http://localhost:3001}
+        - NEXT_PUBLIC_AI_WORKER_URL=${NEXT_PUBLIC_AI_WORKER_URL:-http://localhost:3002}
+    container_name: timesheet-prod-web-client
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-http://localhost:3001}
+      - NEXT_PUBLIC_GATEWAY_URL=${NEXT_PUBLIC_GATEWAY_URL:-http://localhost:3001}
+      - NEXT_PUBLIC_AI_WORKER_URL=${NEXT_PUBLIC_AI_WORKER_URL:-http://localhost:3002}
+    networks:
+      - timesheet-production-net
+    depends_on:
+      api-gateway:
+        condition: service_healthy
+      ai-worker:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:3000/api/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "15m"
+        max-file: "5"
+
+volumes:
+  prod_postgres_data:
+  prod_redis_data:
+  prod_ollama_storage:

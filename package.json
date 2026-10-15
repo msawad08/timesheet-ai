@@ -23,6 +23,7 @@
     "test:e2e": "npm run test:e2e --workspace=apps/api-gateway",
     "db:generate": "npm run generate --workspace=libs/core-prisma",
     "db:migrate": "npm run migrate --workspace=libs/core-prisma",
+    "db:migrate:deploy": "npm run migrate:deploy --workspace=libs/core-prisma",
     "db:seed": "npm run seed --workspace=libs/core-prisma"
   },
   "devDependencies": {

@@ -8,6 +8,7 @@
     "build": "tsc",
     "generate": "prisma generate",
     "migrate": "prisma migrate dev --name init_database",
+    "migrate:deploy": "prisma migrate deploy",
     "seed": "tsx prisma/seed.ts"
   },
   "prisma": {

@@ -143,6 +143,40 @@ npm run dev:web
 
 ---
 
+## 🐳 Docker & Container Orchestration
+
+The platform provides production-grade multi-stage Docker builds and orchestration options for both development and production.
+
+### Development Stack (Infrastructure Only)
+Spin up PostgreSQL (with pgvector), Redis, and Ollama in the background while running applications natively:
+```bash
+docker compose up -d postgres redis ollama
+```
+
+### Full Monorepo Containerized Stack
+Run all microservices and frontends simultaneously in containers with automated database migrations and healthchecks:
+```bash
+docker compose --profile full up -d --build
+```
+
+### Production Deployment Stack
+Deploy the production-optimized stack with container restart policies, log rotation limits, password authentication, and multi-stage minimal images:
+```bash
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+To monitor container status and health:
+```bash
+docker compose -f docker-compose.prod.yml ps
+```
+
+To stop all services:
+```bash
+docker compose -f docker-compose.prod.yml down
+```
+
+---
+
 ## Scripts Reference
 
 | Command | Description |
@@ -153,7 +187,8 @@ npm run dev:web
 | `npm run test:casl` | Runs unit tests for CASL authorization logic |
 | `npm run test:e2e` | Runs multi-tenant boundary and self-hosted mode E2E integration tests |
 | `npm run db:generate` | Generates the Prisma client from schema |
-| `npm run db:migrate` | Runs database migrations |
+| `npm run db:migrate` | Runs database migrations (development) |
+| `npm run db:migrate:deploy` | Applies pending database migrations in production non-interactively |
 | `npm run db:seed` | Seeds database with tenant, roles, and initial projects |
 | `npm run dev:gateway` | Starts the API Gateway in development/watch mode |
 | `npm run dev:worker` | Starts the AI Worker in development/watch mode |
