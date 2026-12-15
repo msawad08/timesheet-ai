@@ -25,56 +25,34 @@ fastify.register(cors, {
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
 });
 
-// Helper: Validate user session with API Gateway or fallback to database user
-async function validateSession(token?: string) {
-  if (token) {
-    try {
-      const cleanToken = token.replace(/^Bearer\s+/i, '');
-      const response = await axios.get(GATEWAY_SESSION_URL, {
-        headers: { Authorization: `Bearer ${cleanToken}` },
-        timeout: 3000,
-      });
-      if (response.data && response.data.valid) {
-        return response.data.user;
-      }
-    } catch {
-      // Gateway unreachable or session call failed
-    }
+// Validates the caller's session with the API Gateway. Fails closed: any
+// missing token, gateway error or invalid session returns null, and the route
+// responds 401. There is no database or development fallback.
+async function validateSession(token?: string): Promise<AuthenticatedUser | null> {
+  if (!token) {
+    return null;
   }
-
-  // Development & standalone fallback: query default dev user from database
   try {
-    const defaultDevUser = await prisma.user.findFirst({
-      where: { email: 'dev@default.com' },
-      include: {
-        projectAssignments: {
-          select: { projectId: true },
-        },
-      },
+    const cleanToken = token.replace(/^Bearer\s+/i, '');
+    const response = await axios.get(GATEWAY_SESSION_URL, {
+      headers: { Authorization: `Bearer ${cleanToken}` },
+      timeout: 3000,
     });
-
-    if (defaultDevUser) {
-      return {
-        id: defaultDevUser.id,
-        email: defaultDevUser.email,
-        tenantId: defaultDevUser.tenantId,
-        assignedProjectIds: defaultDevUser.projectAssignments.map((pa) => pa.projectId),
-      };
+    if (response.data && response.data.valid && response.data.user) {
+      return response.data.user as AuthenticatedUser;
     }
   } catch (err: any) {
-    fastify.log.warn(`Fallback user lookup: ${err.message}`);
+    fastify.log.warn(`Session validation failed: ${err.message}`);
   }
-
-  // Standalone fallback
-  if (process.env.DEV_BYPASS_AUTH === 'true' || process.env.NODE_ENV !== 'production') {
-    return {
-      id: 'dev-mock-user-1',
-      tenantId: 'default-tenant-id',
-      assignedProjectIds: [],
-    };
-  }
-
   return null;
+}
+
+interface AuthenticatedUser {
+  id: string;
+  email?: string;
+  role?: string;
+  tenantId: string;
+  assignedProjectIds: string[];
 }
 
 // Health Check
@@ -168,8 +146,9 @@ Format strictly as JSON with this schema:
 
         const matchResult = await matchProject(
           prisma,
-          user?.id || 'dev-mock-user-1',
-          user?.assignedProjectIds || [],
+          user.id,
+          user.tenantId,
+          user.assignedProjectIds || [],
           entry.suggestedProjectKeywords || [],
           embedding
         );
@@ -255,8 +234,9 @@ Return JSON matching:
     for (const entry of entries) {
       const match = await matchProject(
         prisma,
-        user?.id || 'dev-mock-user-1',
-        user?.assignedProjectIds || [],
+        user.id,
+        user.tenantId,
+        user.assignedProjectIds || [],
         entry.suggestedProjectKeywords || []
       );
       suggestions.push(...match.suggestions);
