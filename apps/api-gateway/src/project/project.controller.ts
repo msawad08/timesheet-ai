@@ -13,9 +13,12 @@ import { ProjectService } from './project.service';
 import { CreateProjectDto, UpdateProjectDto } from '@libs/shared-dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { TenantGuard } from '../auth/tenant.guard';
+import { RolesGuard, Roles } from '../auth/roles.guard';
+
+const PROJECT_MANAGER_ROLES = ['SUPERADMIN', 'ADMIN', 'MANAGER'];
 
 @Controller('api/projects')
-@UseGuards(JwtAuthGuard, TenantGuard)
+@UseGuards(JwtAuthGuard, TenantGuard, RolesGuard)
 export class ProjectController {
   constructor(private readonly projectService: ProjectService) {}
 
@@ -32,13 +35,15 @@ export class ProjectController {
   }
 
   @Post()
-  async create(@Body() dto: CreateProjectDto, @Req() req: any) {
+  @Roles(...PROJECT_MANAGER_ROLES)
+    async create(@Body() dto: CreateProjectDto, @Req() req: any) {
     const tenantId = req.user?.tenantId || req.tenantId;
     return this.projectService.create(dto, tenantId);
   }
 
   @Put(':id')
-  async update(
+  @Roles(...PROJECT_MANAGER_ROLES)
+    async update(
     @Param('id') id: string,
     @Body() dto: UpdateProjectDto,
     @Req() req: any
@@ -48,7 +53,8 @@ export class ProjectController {
   }
 
   @Delete(':id')
-  async delete(@Param('id') id: string, @Req() req: any) {
+  @Roles(...PROJECT_MANAGER_ROLES)
+    async delete(@Param('id') id: string, @Req() req: any) {
     const tenantId = req.user?.tenantId || req.tenantId;
     return this.projectService.delete(id, tenantId);
   }
