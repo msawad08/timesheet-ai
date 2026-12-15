@@ -7,13 +7,15 @@ import { Clock, Lock, Mail, ArrowRight } from 'lucide-react';
 
 export default function LoginPage() {
   const router = useRouter();
-  const [email, setEmail] = useState('dev@default.com');
-  const [password, setPassword] = useState('Password123!');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    setError('');
 
     try {
       const apiGatewayUrl =
@@ -27,17 +29,17 @@ export default function LoginPage() {
 
       if (res.ok) {
         const data = await res.json();
-        if (data.accessToken) {
-          localStorage.setItem('accessToken', data.accessToken);
+        if (!data.accessToken) {
+          setError('Sign-in failed. Please try again.');
+          return;
         }
+        localStorage.setItem('accessToken', data.accessToken);
         router.push('/dashboard');
       } else {
-        // Fallback for direct local dev preview
-        router.push('/dashboard');
+        setError('Invalid email or password.');
       }
     } catch {
-      // Offline / dev fallback
-      router.push('/dashboard');
+      setError('Cannot reach the server. Check your connection and try again.');
     } finally {
       setLoading(false);
     }
@@ -53,6 +55,12 @@ export default function LoginPage() {
           <h1 className="text-xl font-bold text-white tracking-tight">Sign In to Timesheet AI</h1>
           <p className="text-xs text-slate-400">Multi-tenant AI time tracking workspace</p>
         </div>
+
+        {error && (
+          <p role="alert" className="text-xs text-red-400 text-center">
+            {error}
+          </p>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-4 pt-2">
           <div className="space-y-1.5 text-xs">

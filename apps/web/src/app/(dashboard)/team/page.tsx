@@ -91,7 +91,7 @@ export default function TeamManagementPage() {
     name: '',
     email: '',
     role: 'DEVELOPER',
-    password: 'Password123!',
+    password: '',
   });
   const [isSubmittingInvite, setIsSubmittingInvite] = useState(false);
 
@@ -168,6 +168,12 @@ export default function TeamManagementPage() {
         const created = await res.json();
         setMembers((prev) => [created, ...prev]);
         showStatus('success', `Invited ${created.name || created.email} successfully.`);
+        if (created.temporaryPassword) {
+          // Shown once; the server does not store or return it again.
+          window.alert(
+            `Temporary password for ${created.email}:\n\n${created.temporaryPassword}\n\nShare it securely. It will not be shown again.`
+          );
+        }
       } else {
         const errData = await res.json().catch(() => null);
         // Optimistic fallback
@@ -189,7 +195,7 @@ export default function TeamManagementPage() {
         name: '',
         email: '',
         role: 'DEVELOPER',
-        password: 'Password123!',
+        password: '',
       });
     } catch {
       const mockNew: TeamMember = {
@@ -622,7 +628,7 @@ export default function TeamManagementPage() {
 
               <div>
                 <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                  Temporary Access Password
+                  Temporary Password (optional)
                 </label>
                 <div className="relative">
                   <KeyRound className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -630,6 +636,7 @@ export default function TeamManagementPage() {
                     type="text"
                     value={inviteForm.password}
                     onChange={(e) => setInviteForm({ ...inviteForm, password: e.target.value })}
+                    placeholder="Leave blank to auto-generate"
                     className="w-full pl-9 pr-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-xs text-slate-900 dark:text-white font-mono focus:outline-none focus:border-blue-500 transition"
                   />
                 </div>

@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import {
   Bot,
   Clock,
@@ -23,6 +23,7 @@ export default function DashboardLayout({
 }) {
   const [isChatOpen, setIsChatOpen] = useState(false);
   const pathname = usePathname();
+  const router = useRouter();
 
   const [userProfile, setUserProfile] = useState({
     name: 'Mohammed Sawad',
@@ -32,21 +33,11 @@ export default function DashboardLayout({
 
   React.useEffect(() => {
     if (typeof window === 'undefined') return;
+    // Dashboard pages require a real session. There is no automatic login.
     const token = localStorage.getItem('accessToken');
     if (!token) {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
-      fetch(`${apiUrl}/api/auth/login`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: 'dev@default.com', password: 'Password123!' }),
-      })
-        .then((res) => res.json())
-        .then((data) => {
-          if (data && data.accessToken) {
-            localStorage.setItem('accessToken', data.accessToken);
-          }
-        })
-        .catch(() => {});
+      router.replace('/login');
+      return;
     }
 
     const saved = localStorage.getItem('timesheet_ai_settings');
@@ -60,7 +51,7 @@ export default function DashboardLayout({
         });
       } catch {}
     }
-  }, [pathname]);
+  }, [pathname, router]);
 
   const getPageTitle = () => {
     if (pathname === '/projects') return 'Project Configurations';
