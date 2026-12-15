@@ -41,6 +41,22 @@ interface AnalyticsData {
 
 const GATEWAY_URL = process.env.NEXT_PUBLIC_GATEWAY_URL || 'http://localhost:3001';
 
+// Reads the API's error message, falling back to a generic one with the HTTP status.
+async function errorMessage(res: Response, fallback: string): Promise<string> {
+  const body = await res.json().catch(() => null);
+  if (body?.message) {
+    return Array.isArray(body.message) ? body.message.join(', ') : String(body.message);
+  }
+  return `${fallback} (HTTP ${res.status})`;
+}
+
+// Nothing is changed locally when a request fails; the user is told instead.
+function networkErrorMessage(err: unknown): string {
+  return err instanceof TypeError
+    ? 'Cannot reach the server. Nothing was changed.'
+    : 'Something went wrong. Nothing was changed.';
+}
+
 const PROJECT_COLORS = [
   'bg-blue-500',
   'bg-indigo-500',
@@ -52,57 +68,17 @@ const PROJECT_COLORS = [
   'bg-cyan-500',
 ];
 
-const INITIAL_MOCK_ANALYTICS: AnalyticsData = {
-  totalEntries: 24,
-  totalMinutes: 6240,
-  totalHours: 104,
-  projectBreakdown: [
-    {
-      id: 'p1',
-      name: 'Frontend Core & UI Overhaul',
-      minutes: 2880,
-      hours: 48,
-      percentage: 46,
-      entriesCount: 11,
-    },
-    {
-      id: 'p2',
-      name: 'API Gateway & ABAC Security',
-      minutes: 1920,
-      hours: 32,
-      percentage: 31,
-      entriesCount: 8,
-    },
-    {
-      id: 'p3',
-      name: 'AI Timesheet Worker (BullMQ)',
-      minutes: 960,
-      hours: 16,
-      percentage: 15,
-      entriesCount: 3,
-    },
-    {
-      id: 'p4',
-      name: 'Multi-Tenant Database & Core Prisma',
-      minutes: 480,
-      hours: 8,
-      percentage: 8,
-      entriesCount: 2,
-    },
-  ],
-  dailyBreakdown: [
-    { date: '2026-10-09', minutes: 480, hours: 8 },
-    { date: '2026-10-10', minutes: 540, hours: 9 },
-    { date: '2026-10-11', minutes: 420, hours: 7 },
-    { date: '2026-10-12', minutes: 480, hours: 8 },
-    { date: '2026-10-13', minutes: 600, hours: 10 },
-    { date: '2026-10-14', minutes: 510, hours: 8.5 },
-    { date: '2026-10-15', minutes: 450, hours: 7.5 },
-  ],
+const EMPTY_ANALYTICS: AnalyticsData = {
+  totalEntries: 0,
+  totalMinutes: 0,
+  totalHours: 0,
+  projectBreakdown: [],
+  dailyBreakdown: [],
 };
 
 export default function ReportsPage() {
-  const [analytics, setAnalytics] = useState<AnalyticsData>(INITIAL_MOCK_ANALYTICS);
+  const [analytics, setAnalytics] = useState<AnalyticsData>(EMPTY_ANALYTICS);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [dateRange, setDateRange] = useState<'7d' | '30d' | '90d' | 'all'>('30d');
   const [selectedProjectId, setSelectedProjectId] = useState<string>('all');
@@ -110,6 +86,7 @@ export default function ReportsPage() {
 
   const fetchAnalytics = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const token = typeof window !== 'undefined' ? localStorage.getItem('accessToken') : null;
       const res = await fetch(`${GATEWAY_URL}/api/time-entries/analytics`, {
@@ -118,15 +95,13 @@ export default function ReportsPage() {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
       });
-
-      if (res.ok) {
-        const data = await res.json();
-        if (data && data.projectBreakdown && data.projectBreakdown.length > 0) {
-          setAnalytics(data);
-        }
+      if (!res.ok) {
+        throw new Error(await errorMessage(res, 'Could not load analytics.'));
       }
-    } catch {
-      // Use fallback mock analytics if backend is unreachable
+      setAnalytics(await res.json());
+    } catch (err) {
+      setAnalytics(EMPTY_ANALYTICS);
+      setLoadError(err instanceof TypeError ? 'Cannot reach the server, so analytics could not be loaded.' : err instanceof Error ? err.message : 'Could not load analytics.');
     } finally {
       setLoading(false);
     }
@@ -209,6 +184,11 @@ export default function ReportsPage() {
 
   return (
     <div className="space-y-6">
+      {loadError && (
+        <div role="alert" className="rounded-lg border border-red-300 bg-red-50 dark:bg-red-950/40 dark:border-red-900 px-4 py-3 text-xs text-red-700 dark:text-red-300">
+          {loadError}
+        </div>
+      )}
       {/* Top Banner / Actions */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>

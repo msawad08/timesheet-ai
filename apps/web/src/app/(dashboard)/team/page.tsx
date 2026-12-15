@@ -36,48 +36,27 @@ export interface TeamMember {
 
 const GATEWAY_URL = process.env.NEXT_PUBLIC_GATEWAY_URL || 'http://localhost:3001';
 
-const INITIAL_MOCK_MEMBERS: TeamMember[] = [
-  {
-    id: '11111111-0000-0000-0000-000000000001',
-    name: 'Mohammed Sawad',
-    email: 'msawad08@gmail.com',
-    role: 'ADMIN',
-    tenantId: 'default-tenant',
-    createdAt: new Date(Date.now() - 30 * 86400000).toISOString(),
-    _count: { projectAssignments: 4, timeEntries: 48 },
-  },
-  {
-    id: '11111111-0000-0000-0000-000000000002',
-    name: 'Dev User',
-    email: 'dev@default.com',
-    role: 'DEVELOPER',
-    tenantId: 'default-tenant',
-    createdAt: new Date(Date.now() - 20 * 86400000).toISOString(),
-    _count: { projectAssignments: 3, timeEntries: 32 },
-  },
-  {
-    id: '11111111-0000-0000-0000-000000000003',
-    name: 'Sarah Chen',
-    email: 'sarah.chen@default.com',
-    role: 'MANAGER',
-    tenantId: 'default-tenant',
-    createdAt: new Date(Date.now() - 15 * 86400000).toISOString(),
-    _count: { projectAssignments: 5, timeEntries: 19 },
-  },
-  {
-    id: '11111111-0000-0000-0000-000000000004',
-    name: 'Alex Rivera',
-    email: 'alex.rivera@default.com',
-    role: 'DEVELOPER',
-    tenantId: 'default-tenant',
-    createdAt: new Date(Date.now() - 7 * 86400000).toISOString(),
-    _count: { projectAssignments: 2, timeEntries: 14 },
-  },
-];
+// Reads the API's error message, falling back to a generic one with the HTTP status.
+async function errorMessage(res: Response, fallback: string): Promise<string> {
+  const body = await res.json().catch(() => null);
+  if (body?.message) {
+    return Array.isArray(body.message) ? body.message.join(', ') : String(body.message);
+  }
+  return `${fallback} (HTTP ${res.status})`;
+}
+
+// Nothing is changed locally when a request fails; the user is told instead.
+function networkErrorMessage(err: unknown): string {
+  return err instanceof TypeError
+    ? 'Cannot reach the server. Nothing was changed.'
+    : 'Something went wrong. Nothing was changed.';
+}
+
 
 export default function TeamManagementPage() {
   const [members, setMembers] = useState<TeamMember[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRoleFilter, setSelectedRoleFilter] = useState<string>('ALL');
   const [statusMessage, setStatusMessage] = useState<{
@@ -114,6 +93,7 @@ export default function TeamManagementPage() {
   // Fetch Team Members
   const fetchMembers = useCallback(async () => {
     setIsLoading(true);
+    setLoadError(null);
     const token = getAuthToken();
 
     try {
@@ -122,18 +102,14 @@ export default function TeamManagementPage() {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
       });
-
-      if (res.ok) {
-        const data = await res.json();
-        if (Array.isArray(data) && data.length > 0) {
-          setMembers(data);
-          return;
-        }
+      if (!res.ok) {
+        throw new Error(await errorMessage(res, 'Could not load team members.'));
       }
-      // Fallback to mock members if offline or DB empty
-      setMembers(INITIAL_MOCK_MEMBERS);
-    } catch {
-      setMembers(INITIAL_MOCK_MEMBERS);
+      const data = await res.json();
+      setMembers(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setMembers([]);
+      setLoadError(err instanceof TypeError ? 'Cannot reach the server, so team members could not be loaded.' : err instanceof Error ? err.message : 'Could not load team members.');
     } finally {
       setIsLoading(false);
     }
@@ -164,52 +140,24 @@ export default function TeamManagementPage() {
         body: JSON.stringify(inviteForm),
       });
 
-      if (res.ok) {
-        const created = await res.json();
-        setMembers((prev) => [created, ...prev]);
-        showStatus('success', `Invited ${created.name || created.email} successfully.`);
-        if (created.temporaryPassword) {
-          // Shown once; the server does not store or return it again.
-          window.alert(
-            `Temporary password for ${created.email}:\n\n${created.temporaryPassword}\n\nShare it securely. It will not be shown again.`
-          );
-        }
-      } else {
-        const errData = await res.json().catch(() => null);
-        // Optimistic fallback
-        const mockNew: TeamMember = {
-          id: `user-${Date.now()}`,
-          name: inviteForm.name || inviteForm.email.split('@')[0],
-          email: inviteForm.email,
-          role: inviteForm.role as any,
-          tenantId: 'default-tenant',
-          createdAt: new Date().toISOString(),
-          _count: { projectAssignments: 0, timeEntries: 0 },
-        };
-        setMembers((prev) => [mockNew, ...prev]);
-        showStatus('success', `Member invited locally (${errData?.message || 'Offline mode'}).`);
+      if (!res.ok) {
+        showStatus('error', await errorMessage(res, 'Could not invite member.'));
+        return;
       }
 
+      const created = await res.json();
+      setMembers((prev) => [created, ...prev]);
+      showStatus('success', `Invited ${created.name || created.email} successfully.`);
+      if (created.temporaryPassword) {
+        // Shown once; the server does not store or return it again.
+        window.alert(
+          `Temporary password for ${created.email}:\n\n${created.temporaryPassword}\n\nShare it securely. It will not be shown again.`
+        );
+      }
       setIsInviteModalOpen(false);
-      setInviteForm({
-        name: '',
-        email: '',
-        role: 'DEVELOPER',
-        password: '',
-      });
-    } catch {
-      const mockNew: TeamMember = {
-        id: `user-${Date.now()}`,
-        name: inviteForm.name || inviteForm.email.split('@')[0],
-        email: inviteForm.email,
-        role: inviteForm.role as any,
-        tenantId: 'default-tenant',
-        createdAt: new Date().toISOString(),
-        _count: { projectAssignments: 0, timeEntries: 0 },
-      };
-      setMembers((prev) => [mockNew, ...prev]);
-      showStatus('success', 'Member added locally (offline mode).');
-      setIsInviteModalOpen(false);
+      setInviteForm({ name: '', email: '', role: 'DEVELOPER', password: '' });
+    } catch (err) {
+      showStatus('error', networkErrorMessage(err));
     } finally {
       setIsSubmittingInvite(false);
     }
@@ -230,29 +178,19 @@ export default function TeamManagementPage() {
         body: JSON.stringify({ role: newRoleSelection }),
       });
 
-      if (res.ok) {
-        const updated = await res.json();
-        setMembers((prev) =>
-          prev.map((m) => (m.id === roleEditUser.id ? { ...m, role: updated.role } : m))
-        );
-        showStatus('success', `Updated role to ${newRoleSelection}.`);
-      } else {
-        setMembers((prev) =>
-          prev.map((m) =>
-            m.id === roleEditUser.id ? { ...m, role: newRoleSelection as any } : m
-          )
-        );
-        showStatus('success', `Role updated locally.`);
+      if (!res.ok) {
+        showStatus('error', await errorMessage(res, 'Could not update role.'));
+        return;
       }
-    } catch {
+
+      const updated = await res.json();
       setMembers((prev) =>
-        prev.map((m) =>
-          m.id === roleEditUser.id ? { ...m, role: newRoleSelection as any } : m
-        )
+        prev.map((m) => (m.id === roleEditUser.id ? { ...m, role: updated.role } : m))
       );
-      showStatus('success', `Role updated locally (offline mode).`);
-    } finally {
+      showStatus('success', `Updated role to ${updated.role}.`);
       setRoleEditUser(null);
+    } catch (err) {
+      showStatus('error', networkErrorMessage(err));
     }
   };
 
@@ -269,18 +207,16 @@ export default function TeamManagementPage() {
         },
       });
 
-      if (res.ok) {
-        setMembers((prev) => prev.filter((m) => m.id !== deleteTargetUser.id));
-        showStatus('success', `Removed ${deleteTargetUser.name || deleteTargetUser.email}.`);
-      } else {
-        setMembers((prev) => prev.filter((m) => m.id !== deleteTargetUser.id));
-        showStatus('success', `Member removed.`);
+      if (!res.ok) {
+        showStatus('error', await errorMessage(res, 'Could not remove member.'));
+        return;
       }
-    } catch {
+
       setMembers((prev) => prev.filter((m) => m.id !== deleteTargetUser.id));
-      showStatus('success', `Member removed (offline mode).`);
-    } finally {
+      showStatus('success', `Removed ${deleteTargetUser.name || deleteTargetUser.email}.`);
       setDeleteTargetUser(null);
+    } catch (err) {
+      showStatus('error', networkErrorMessage(err));
     }
   };
 
@@ -332,6 +268,11 @@ export default function TeamManagementPage() {
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
+      {loadError && (
+        <div role="alert" className="rounded-lg border border-red-300 bg-red-50 dark:bg-red-950/40 dark:border-red-900 px-4 py-3 text-xs text-red-700 dark:text-red-300">
+          {loadError}
+        </div>
+      )}
       {/* Toast Notification */}
       {statusMessage && (
         <div

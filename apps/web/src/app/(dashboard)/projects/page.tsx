@@ -26,10 +26,27 @@ interface Project {
 
 const GATEWAY_URL = process.env.NEXT_PUBLIC_GATEWAY_URL || 'http://localhost:3001';
 
+// Reads the API's error message, falling back to a generic one with the HTTP status.
+async function errorMessage(res: Response, fallback: string): Promise<string> {
+  const body = await res.json().catch(() => null);
+  if (body?.message) {
+    return Array.isArray(body.message) ? body.message.join(', ') : String(body.message);
+  }
+  return `${fallback} (HTTP ${res.status})`;
+}
+
+// Nothing is changed locally when a request fails; the user is told instead.
+function networkErrorMessage(err: unknown): string {
+  return err instanceof TypeError
+    ? 'Cannot reach the server. Nothing was changed.'
+    : 'Something went wrong. Nothing was changed.';
+}
+
 export default function ProjectsPage() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [isLoading, setIsLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Modal State
@@ -52,6 +69,7 @@ export default function ProjectsPage() {
 
   const fetchProjects = useCallback(async () => {
     setIsLoading(true);
+    setLoadError(null);
     const token = getAuthToken();
 
     try {
@@ -60,54 +78,14 @@ export default function ProjectsPage() {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
       });
-
-      if (res.ok) {
-        const data = await res.json();
-        setProjects(data);
-      } else {
-        // Fallback default projects
-        setProjects([
-          {
-            id: '11111111-1111-4111-8111-111111111111',
-            name: 'Core Engineering',
-            description: 'Core microservices, auth gateway, and backend architecture',
-            isActive: true,
-          },
-          {
-            id: '22222222-2222-4222-8222-222222222222',
-            name: 'Billing Engine',
-            description: 'Subscription billing pipeline, stripe webhooks, and invoice generation',
-            isActive: true,
-          },
-          {
-            id: '33333333-3333-4333-8333-333333333333',
-            name: 'Client Portal UI',
-            description: 'Next.js customer facing web applications and analytics components',
-            isActive: true,
-          },
-        ]);
+      if (!res.ok) {
+        throw new Error(await errorMessage(res, 'Could not load projects.'));
       }
-    } catch {
-      setProjects([
-        {
-          id: '11111111-1111-4111-8111-111111111111',
-          name: 'Core Engineering',
-          description: 'Core microservices, auth gateway, and backend architecture',
-          isActive: true,
-        },
-        {
-          id: '22222222-2222-4222-8222-222222222222',
-          name: 'Billing Engine',
-          description: 'Subscription billing pipeline, stripe webhooks, and invoice generation',
-          isActive: true,
-        },
-        {
-          id: '33333333-3333-4333-8333-333333333333',
-          name: 'Client Portal UI',
-          description: 'Next.js customer facing web applications and analytics components',
-          isActive: true,
-        },
-      ]);
+      const data = await res.json();
+      setProjects(Array.isArray(data) ? data : []);
+    } catch (err) {
+      setProjects([]);
+      setLoadError(err instanceof TypeError ? 'Cannot reach the server, so projects could not be loaded.' : err instanceof Error ? err.message : 'Could not load projects.');
     } finally {
       setIsLoading(false);
     }
@@ -168,50 +146,21 @@ export default function ProjectsPage() {
         body: JSON.stringify(payload),
       });
 
-      if (res.ok) {
-        const saved = await res.json();
-        if (isEdit) {
-          setProjects((prev) => prev.map((p) => (p.id === saved.id ? saved : p)));
-        } else {
-          setProjects((prev) => [saved, ...prev]);
-        }
-        showStatus('success', isEdit ? 'Project updated successfully.' : 'Project created successfully.');
-        setIsModalOpen(false);
-      } else {
-        // Optimistic fallback
-        const optimisticId = editingProject?.id || `proj-${Date.now()}`;
-        const updatedProject: Project = {
-          id: optimisticId,
-          name: projectName.trim(),
-          description: projectDescription.trim(),
-          isActive: projectIsActive,
-        };
-
-        if (isEdit) {
-          setProjects((prev) => prev.map((p) => (p.id === optimisticId ? updatedProject : p)));
-        } else {
-          setProjects((prev) => [updatedProject, ...prev]);
-        }
-        showStatus('success', isEdit ? 'Project updated locally.' : 'Project created locally.');
-        setIsModalOpen(false);
+      if (!res.ok) {
+        setFormError(await errorMessage(res, 'Could not save project.'));
+        return;
       }
-    } catch {
-      // Optimistic fallback
-      const optimisticId = editingProject?.id || `proj-${Date.now()}`;
-      const updatedProject: Project = {
-        id: optimisticId,
-        name: projectName.trim(),
-        description: projectDescription.trim(),
-        isActive: projectIsActive,
-      };
 
+      const saved = await res.json();
       if (isEdit) {
-        setProjects((prev) => prev.map((p) => (p.id === optimisticId ? updatedProject : p)));
+        setProjects((prev) => prev.map((p) => (p.id === saved.id ? saved : p)));
       } else {
-        setProjects((prev) => [updatedProject, ...prev]);
+        setProjects((prev) => [saved, ...prev]);
       }
-      showStatus('success', 'Project saved locally (offline mode).');
+      showStatus('success', isEdit ? 'Project updated successfully.' : 'Project created successfully.');
       setIsModalOpen(false);
+    } catch (err) {
+      setFormError(networkErrorMessage(err));
     } finally {
       setIsSubmitting(false);
     }
@@ -231,22 +180,17 @@ export default function ProjectsPage() {
         body: JSON.stringify({ isActive: updatedStatus }),
       });
 
-      if (res.ok) {
-        setProjects((prev) =>
-          prev.map((p) => (p.id === project.id ? { ...p, isActive: updatedStatus } : p))
-        );
-        showStatus('success', `Project marked as ${updatedStatus ? 'Active' : 'Inactive'}.`);
-      } else {
-        setProjects((prev) =>
-          prev.map((p) => (p.id === project.id ? { ...p, isActive: updatedStatus } : p))
-        );
-        showStatus('success', `Project marked as ${updatedStatus ? 'Active' : 'Inactive'}.`);
+      if (!res.ok) {
+        showStatus('error', await errorMessage(res, 'Could not update project.'));
+        return;
       }
-    } catch {
+
       setProjects((prev) =>
         prev.map((p) => (p.id === project.id ? { ...p, isActive: updatedStatus } : p))
       );
       showStatus('success', `Project marked as ${updatedStatus ? 'Active' : 'Inactive'}.`);
+    } catch (err) {
+      showStatus('error', networkErrorMessage(err));
     }
   };
 
@@ -262,16 +206,15 @@ export default function ProjectsPage() {
         },
       });
 
-      if (res.ok) {
-        setProjects((prev) => prev.filter((p) => p.id !== projectId));
-        showStatus('success', 'Project removed.');
-      } else {
-        setProjects((prev) => prev.filter((p) => p.id !== projectId));
-        showStatus('success', 'Project removed.');
+      if (!res.ok) {
+        showStatus('error', await errorMessage(res, 'Could not delete project.'));
+        return;
       }
-    } catch {
+
       setProjects((prev) => prev.filter((p) => p.id !== projectId));
       showStatus('success', 'Project removed.');
+    } catch (err) {
+      showStatus('error', networkErrorMessage(err));
     }
   };
 
@@ -286,6 +229,11 @@ export default function ProjectsPage() {
 
   return (
     <div className="space-y-6">
+      {loadError && (
+        <div role="alert" className="rounded-lg border border-red-300 bg-red-50 dark:bg-red-950/40 dark:border-red-900 px-4 py-3 text-xs text-red-700 dark:text-red-300">
+          {loadError}
+        </div>
+      )}
       {/* Toast Notification */}
       {statusMessage && (
         <div
