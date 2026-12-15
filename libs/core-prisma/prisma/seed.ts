@@ -1,13 +1,20 @@
 import { PrismaClient, Role } from '@prisma/client';
+import * as bcrypt from 'bcrypt';
+import { randomBytes } from 'crypto';
 
 const prisma = new PrismaClient();
 
-// Precomputed bcrypt hash for 'Password123!' (cost 10)
-// Can be validated using bcrypt.compare('Password123!', hash)
-const DEFAULT_PASSWORD_HASH = '$2b$10$78K0bB0e8bqv.B1H2o2e.e/q3z4y5x6w7v8u9t0s1r2q3p4o5n6m';
+// Seed accounts share one password. Set SEED_PASSWORD to choose it; otherwise
+// a random password is generated and printed once. Never use a known password.
+const SEED_PASSWORD = process.env.SEED_PASSWORD || randomBytes(16).toString('base64url');
+const DEFAULT_PASSWORD_HASH = bcrypt.hashSync(SEED_PASSWORD, 10);
 
 async function main() {
   console.log('Seeding database...');
+
+  if (!process.env.SEED_PASSWORD) {
+    console.log(`Generated seed password for seeded accounts (shown once): ${SEED_PASSWORD}`);
+  }
 
   // 1. Create Default Tenant
   const tenant = await prisma.tenant.upsert({
