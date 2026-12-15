@@ -5,6 +5,7 @@ import { PrismaClient } from '@prisma/client';
 import axios from 'axios';
 import { OllamaModelClient } from './model-client/ollama.client';
 import { matchProject } from './matching/project-matcher';
+import { createRateLimiter } from './rate-limit';
 
 dotenv.config();
 
@@ -17,6 +18,10 @@ const modelClient = new OllamaModelClient();
 
 // Upper bound on user text sent to the model, to limit cost and prompt abuse.
 const MAX_INPUT_CHARS = 2000;
+
+// Model calls per user per minute. Each request triggers two LLM calls, so this caps cost.
+const RATE_LIMIT_PER_MINUTE = parseInt(process.env.AI_RATE_LIMIT_PER_MINUTE || '20', 10);
+const rateLimiter = createRateLimiter(RATE_LIMIT_PER_MINUTE, 60_000);
 
 const PORT = parseInt(process.env.PORT || '3002', 10);
 const GATEWAY_SESSION_URL =
@@ -80,6 +85,9 @@ fastify.post('/api/ai/chat/stream', async (request, reply) => {
   const { message } = (request.body as { message?: string }) || {};
   if (!message || typeof message !== 'string') {
     return reply.status(400).send({ error: 'Field "message" is required and must be a string' });
+  }
+  if (!rateLimiter.allow(user.id)) {
+    return reply.status(429).send({ error: 'Too many requests. Try again in a minute.' });
   }
   if (message.length > MAX_INPUT_CHARS) {
     return reply.status(413).send({ error: `Field "message" must be ${MAX_INPUT_CHARS} characters or fewer` });
@@ -211,6 +219,9 @@ fastify.post('/api/ai/parse-text', async (request, reply) => {
   const { text } = (request.body as { text?: string }) || {};
   if (!text || typeof text !== 'string') {
     return reply.status(400).send({ error: 'Field "text" is required and must be a string' });
+  }
+  if (!rateLimiter.allow(user.id)) {
+    return reply.status(429).send({ error: 'Too many requests. Try again in a minute.' });
   }
   if (text.length > MAX_INPUT_CHARS) {
     return reply.status(413).send({ error: `Field "text" must be ${MAX_INPUT_CHARS} characters or fewer` });
