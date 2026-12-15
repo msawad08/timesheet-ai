@@ -15,6 +15,9 @@ const fastify = Fastify({
 const prisma = new PrismaClient();
 const modelClient = new OllamaModelClient();
 
+// Upper bound on user text sent to the model, to limit cost and prompt abuse.
+const MAX_INPUT_CHARS = 2000;
+
 const PORT = parseInt(process.env.PORT || '3002', 10);
 const GATEWAY_SESSION_URL =
   process.env.GATEWAY_SESSION_URL || 'http://localhost:3001/api/auth/validate-session';
@@ -77,6 +80,9 @@ fastify.post('/api/ai/chat/stream', async (request, reply) => {
   const { message } = (request.body as { message?: string }) || {};
   if (!message || typeof message !== 'string') {
     return reply.status(400).send({ error: 'Field "message" is required and must be a string' });
+  }
+  if (message.length > MAX_INPUT_CHARS) {
+    return reply.status(413).send({ error: `Field "message" must be ${MAX_INPUT_CHARS} characters or fewer` });
   }
 
   // Setup Server-Sent Events headers
@@ -203,8 +209,11 @@ fastify.post('/api/ai/parse-text', async (request, reply) => {
   }
 
   const { text } = (request.body as { text?: string }) || {};
-  if (!text) {
-    return reply.status(400).send({ error: 'Field "text" is required' });
+  if (!text || typeof text !== 'string') {
+    return reply.status(400).send({ error: 'Field "text" is required and must be a string' });
+  }
+  if (text.length > MAX_INPUT_CHARS) {
+    return reply.status(413).send({ error: `Field "text" must be ${MAX_INPUT_CHARS} characters or fewer` });
   }
 
   try {
