@@ -165,6 +165,14 @@ Deploy the production-optimized stack with container restart policies, log rotat
 docker compose -f docker-compose.prod.yml up -d --build
 ```
 
+The production file has **no default secrets**. You must provide these variables (for example in a root `.env` file that is not committed) or compose will refuse to start:
+
+- `POSTGRES_PASSWORD`
+- `REDIS_PASSWORD`
+- `JWT_SECRET` (at least 16 characters)
+
+Postgres, Redis and Ollama are reachable only on the internal Docker network and are not published to the host.
+
 To monitor container status and health:
 ```bash
 docker compose -f docker-compose.prod.yml ps

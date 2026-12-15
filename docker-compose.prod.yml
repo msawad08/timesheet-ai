@@ -11,10 +11,8 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-timesheet_admin}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-SecretPassword123}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}
       POSTGRES_DB: ${POSTGRES_DB:-timesheet_db}
-    ports:
-      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - prod_postgres_data:/var/lib/postgresql/data
     networks:
@@ -34,15 +32,13 @@ services:
     image: redis:7-alpine
     container_name: timesheet-prod-redis
     restart: unless-stopped
-    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-SecretRedisPass123}
-    ports:
-      - "${REDIS_PORT:-6379}:6379"
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:?REDIS_PASSWORD must be set}
     volumes:
       - prod_redis_data:/data
     networks:
       - timesheet-production-net
     healthcheck:
-      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-SecretRedisPass123}", "ping"]
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:?REDIS_PASSWORD must be set}", "ping"]
       interval: 10s
       timeout: 3s
       retries: 5
@@ -56,8 +52,6 @@ services:
     image: ollama/ollama:latest
     container_name: timesheet-prod-ollama
     restart: unless-stopped
-    ports:
-      - "11434:11434"
     volumes:
       - prod_ollama_storage:/root/.ollama
     networks:
@@ -82,7 +76,7 @@ services:
       dockerfile: ./apps/api-gateway/Dockerfile
     container_name: timesheet-prod-db-migrate
     environment:
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-timesheet_admin}:${POSTGRES_PASSWORD:-SecretPassword123}@postgres:5432/${POSTGRES_DB:-timesheet_db}?schema=public
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-timesheet_admin}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-timesheet_db}?schema=public
     networks:
       - timesheet-production-net
     command: ["npx", "prisma", "migrate", "deploy", "--schema=libs/core-prisma/prisma/schema.prisma"]
@@ -106,9 +100,9 @@ services:
     environment:
       - NODE_ENV=production
       - PORT=3001
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-timesheet_admin}:${POSTGRES_PASSWORD:-SecretPassword123}@postgres:5432/${POSTGRES_DB:-timesheet_db}?schema=public
-      - REDIS_URL=redis://:${REDIS_PASSWORD:-SecretRedisPass123}@redis:6379
-      - JWT_SECRET=${JWT_SECRET:-ProductionSuperSecretJWTKey987654321}
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-timesheet_admin}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-timesheet_db}?schema=public
+      - REDIS_URL=redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379
+      - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set}
       - ENV_MODE=${ENV_MODE:-SAAS}
     networks:
       - timesheet-production-net
@@ -146,7 +140,7 @@ services:
       - OLLAMA_URL=http://ollama:11434
       - OLLAMA_MODEL=qwen2.5:7b
       - OLLAMA_EMBED_MODEL=nomic-embed-text
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-timesheet_admin}:${POSTGRES_PASSWORD:-SecretPassword123}@postgres:5432/${POSTGRES_DB:-timesheet_db}?schema=public
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-timesheet_admin}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-timesheet_db}?schema=public
     networks:
       - timesheet-production-net
     depends_on:
