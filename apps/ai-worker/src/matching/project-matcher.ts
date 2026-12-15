@@ -15,15 +15,22 @@ export interface ProjectMatchResult {
 export async function matchProject(
   prisma: PrismaClient,
   userId: string,
+  tenantId: string,
   userProjectIds: string[],
   keywords: string[],
   embedding?: number[]
 ): Promise<ProjectMatchResult> {
-  // 1. Fetch user's assigned active projects (or all active projects if none specified)
+  // 1. Candidate projects are always limited to the caller's tenant. A user
+  //    with no explicit assignments sees every active project in their tenant,
+  //    never projects from other tenants.
+  if (!tenantId) {
+    return { status: 'NOT_FOUND', suggestions: [] };
+  }
   const projects = await prisma.project.findMany({
     where: {
-      ...(userProjectIds && userProjectIds.length > 0 ? { id: { in: userProjectIds } } : {}),
+      tenantId,
       isActive: true,
+      ...(userProjectIds && userProjectIds.length > 0 ? { id: { in: userProjectIds } } : {}),
     },
   });
 
