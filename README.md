@@ -56,7 +56,7 @@ Ensure you have the following installed:
 ### 1. Clone & Install Dependencies
 
 ```bash
-git clone https://github.com/mohammedsawad-keianza/timesheet-ai.git
+git clone https://github.com/msawad08/timesheet-ai.git
 cd timesheet-ai
 npm install
 ```
