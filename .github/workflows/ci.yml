@@ -6,10 +6,34 @@ on:
   pull_request:
     branches: [ master, main ]
 
+permissions:
+  contents: read
+
 jobs:
   build-and-test:
     name: Build & Test Monorepo
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: ankane/pgvector:v0.5.1
+        env:
+          POSTGRES_USER: timesheet_admin
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: timesheet_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U timesheet_admin -d timesheet_db"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    env:
+      NODE_ENV: test
+      JWT_SECRET: ci-jwt-test-secret-key-32chars
+      DATABASE_URL: postgresql://timesheet_admin:ci-only-password@localhost:5432/timesheet_db?schema=public
 
     steps:
       - name: Checkout Source Code
@@ -24,14 +48,22 @@ jobs:
       - name: Install Monorepo Dependencies
         run: npm ci
 
+      - name: Dependency audit (production, high severity)
+        # Reported, not blocking, until the existing advisories are triaged.
+        continue-on-error: true
+        run: npm audit --omit=dev --audit-level=high
+
       - name: Generate Prisma Client
         run: npm run db:generate
+
+      - name: Apply database migrations
+        run: npm run db:migrate:deploy
+
+      - name: Seed database
+        run: npm run db:seed
 
       - name: Build Libraries and Applications
         run: npm run build
 
       - name: Run Test Suite
         run: npm run test
-        env:
-          NODE_ENV: test
-          JWT_SECRET: ci-jwt-test-secret-key-32chars
