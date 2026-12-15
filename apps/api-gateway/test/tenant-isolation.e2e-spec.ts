@@ -96,12 +96,13 @@ describe('Multi-Tenant Isolation & Standalone E2E Tests', () => {
           const req = context.switchToHttp().getRequest();
           const authHeader = req.headers['authorization'];
           if (!authHeader) return false;
-          // Token format: "Bearer <userId>:<tenantId>" or "Bearer <userId>"
+          // Token format: "Bearer <userId>[:<tenantId>[:<role>]]"
           const token = authHeader.replace('Bearer ', '').trim();
-          const [userId, tenantId] = token.split(':');
+          const [userId, tenantId, role] = token.split(':');
           req.user = {
             id: userId,
             tenantId: tenantId || undefined,
+            role: role || undefined,
             email: `${userId}@example.com`,
           };
           return true;
@@ -196,7 +197,7 @@ describe('Multi-Tenant Isolation & Standalone E2E Tests', () => {
     it('should reject cross-tenant project deletion (403 Forbidden)', async () => {
       const res = await request(app.getHttpServer())
         .delete(`/api/projects/${PROJECT_B_ID}`)
-        .set('Authorization', 'Bearer user-a:tenant-a');
+        .set('Authorization', 'Bearer user-a:tenant-a:ADMIN');
 
       expect(res.status).toBe(403);
       expect(res.body.message).toContain('Cross-tenant resource access is forbidden');
@@ -205,10 +206,19 @@ describe('Multi-Tenant Isolation & Standalone E2E Tests', () => {
     it('should allow deleting own tenant project (200 OK)', async () => {
       const res = await request(app.getHttpServer())
         .delete(`/api/projects/${PROJECT_A_ID}`)
-        .set('Authorization', 'Bearer user-a:tenant-a');
+        .set('Authorization', 'Bearer user-a:tenant-a:ADMIN');
 
       expect(res.status).toBe(200);
       expect(res.body.id).toBe(PROJECT_A_ID);
+    });
+
+    it('should reject project deletion by a DEVELOPER (403 Forbidden)', async () => {
+      const res = await request(app.getHttpServer())
+        .delete(`/api/projects/${PROJECT_A_ID}`)
+        .set('Authorization', 'Bearer user-a:tenant-a:DEVELOPER');
+
+      expect(res.status).toBe(403);
+      expect(res.body.message).toContain('Insufficient role for this action');
     });
 
     it('should reject request missing tenant context in token and header (403 Forbidden)', async () => {
