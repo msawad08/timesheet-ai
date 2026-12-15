@@ -5,6 +5,7 @@ import {
   ConflictException,
 } from '@nestjs/common';
 import * as bcrypt from 'bcrypt';
+import { randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
 import { InviteUserDto, UpdateUserRoleDto } from '@libs/shared-dto';
@@ -80,14 +81,17 @@ export class UserService {
       throw new ConflictException(`User with email ${dto.email} already exists`);
     }
 
-    const rawPassword = dto.password || 'Password123!';
+    // No shared default password. If the admin did not set one, generate a
+    // random temporary password and return it once in this response.
+    const generated = !dto.password;
+    const rawPassword = dto.password || randomBytes(12).toString('base64url');
     const hashedPassword = await bcrypt.hash(rawPassword, 10);
 
     const validRole = (Object.values(Role).includes(dto.role as Role)
       ? dto.role
       : Role.DEVELOPER) as Role;
 
-    return this.prisma.user.create({
+    const created = await this.prisma.user.create({
       data: {
         email: dto.email.toLowerCase(),
         name: dto.name || dto.email.split('@')[0],
@@ -104,6 +108,8 @@ export class UserService {
         createdAt: true,
       },
     });
+
+    return generated ? { ...created, temporaryPassword: rawPassword } : created;
   }
 
   async updateRole(id: string, dto: UpdateUserRoleDto, tenantId?: string) {
