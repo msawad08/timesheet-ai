@@ -25,17 +25,17 @@ File references point to the code as of commit `0b0b8a9`.
 
 ## P1: Functional correctness
 
-- [ ] **Vector matching is effectively dead.**
+- [x] **Vector matching is effectively dead.** Fixed: column is 768-dim, new entries are embedded best-effort, and the matcher passes a valid vector literal. Verified against local Postgres 16 with pgvector.
   - Schema uses `vector(384)` (`libs/core-prisma/prisma/migrations/*/migration.sql`), but `nomic-embed-text` produces 768-dimensional vectors.
   - `OllamaModelClient.getEmbeddings` swallows errors and returns `[]`.
   - Nothing writes `embedding` on `TimeEntry` create, so semantic matching never returns results.
   - Decide on one embedding dimension, migrate, and store embeddings on create.
-- [ ] **Silent mock data in the UI.** `apps/web/src/app/(dashboard)/team/page.tsx`, `reports/page.tsx` and `projects/page.tsx` show invented data when the API fails. Show an explicit offline state instead.
-- [ ] **Chat endpoint cost and robustness.** Each message makes two LLM calls (streamed text, then structured parsing) with no caching or rate limiting. User text is interpolated directly into the prompt. Add rate limits and input length caps.
-- [ ] **Docs drift.**
+- [x] **Silent mock data in the UI.** Fixed for team, projects and reports: load failures show an error, and failed mutations no longer change the UI. `apps/web/src/app/(dashboard)/team/page.tsx`, `reports/page.tsx` and `projects/page.tsx` show invented data when the API fails. Show an explicit offline state instead.
+- [ ] **Chat endpoint cost and robustness.** Input length is capped at 2000 characters. *Still open: rate limiting, and the double LLM call.* Each message makes two LLM calls (streamed text, then structured parsing) with no caching or rate limiting. User text is interpolated directly into the prompt. Add rate limits and input length caps.
+- [x] **Docs drift.** Clone URL fixed and `DEV_BYPASS_AUTH` removed.
   - README clone URL is `mohammedsawad-keianza/timesheet-ai`, but the remote is `msawad08/timesheet-ai`.
   - `.env.example` sets `DEV_BYPASS_AUTH="true"`, which the worker reads.
-- [ ] **RBAC library unused.** `libs/security-casl` is built and tested, but no controller uses it. Wire it in, or remove it, so authorization lives in one place.
+- [ ] **RBAC library unused.** Role guards now exist in the gateway, but CASL is still not used. Decide whether to wire it in or remove it. `libs/security-casl` is built and tested, but no controller uses it. Wire it in, or remove it, so authorization lives in one place.
 
 ## P2: Testing and CI
 
@@ -47,5 +47,5 @@ File references point to the code as of commit `0b0b8a9`.
 ## P3: Maintainability
 
 - [ ] Add `.env.example` checks in CI so new variables stay documented.
-- [ ] Add a logout endpoint and a token-refresh flow in the web client.
+- [ ] Add a token-refresh flow in the web client (the API now supports refresh and logout).
 - [ ] Document the role matrix (ADMIN, MANAGER, DEVELOPER, etc.) in the README.
