@@ -27,24 +27,27 @@ export class AuthService {
       throw new ConflictException('Email address is already registered');
     }
 
-    // 2. Check or create tenant
-    let tenant = await this.prisma.tenant.findUnique({
+    // 2. Self-registration may only create a NEW tenant. Joining an existing
+    //    tenant must go through an admin invite (UserService.invite), otherwise
+    //    anyone who knows a tenant slug could become its ADMIN.
+    const existingTenant = await this.prisma.tenant.findUnique({
       where: { slug: dto.tenantSlug },
     });
-
-    if (!tenant) {
-      tenant = await this.prisma.tenant.create({
-        data: {
-          name: dto.tenantName,
-          slug: dto.tenantSlug,
-        },
-      });
+    if (existingTenant) {
+      throw new ConflictException('Tenant already exists; ask an administrator for an invite');
     }
+
+    const tenant = await this.prisma.tenant.create({
+      data: {
+        name: dto.tenantName,
+        slug: dto.tenantSlug,
+      },
+    });
 
     // 3. Hash password
     const hashedPassword = await bcrypt.hash(dto.password, 10);
 
-    // 4. Create Admin User for the Tenant
+    // 4. Create the founding ADMIN for the new tenant
     const user = await this.prisma.user.create({
       data: {
         email: dto.email,
@@ -128,9 +131,8 @@ export class AuthService {
   async validateSession(rawToken: string) {
     try {
       const cleanToken = rawToken.replace(/^Bearer\s+/i, '');
-      const payload = this.jwtService.verify(cleanToken, {
-        secret: process.env.JWT_SECRET || 'development-secret',
-      });
+      // Uses the secret configured on JwtModule (see jwt-secret.ts).
+      const payload = this.jwtService.verify(cleanToken);
 
       const user = await this.prisma.user.findUnique({
         where: { id: payload.sub },
