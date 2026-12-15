@@ -20,8 +20,13 @@ const GATEWAY_SESSION_URL =
   process.env.GATEWAY_SESSION_URL || 'http://localhost:3001/api/auth/validate-session';
 
 // Register CORS
+// Comma-separated list of browser origins allowed to call the worker.
+const allowedOrigins = (process.env.CORS_ORIGINS || 'http://localhost:3000')
+  .split(',')
+  .map((o) => o.trim())
+  .filter(Boolean);
 fastify.register(cors, {
-  origin: '*',
+  origin: allowedOrigins,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
 });
 

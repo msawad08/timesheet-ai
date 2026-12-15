@@ -104,6 +104,7 @@ services:
       - REDIS_URL=redis://:${REDIS_PASSWORD:?REDIS_PASSWORD must be set}@redis:6379
       - JWT_SECRET=${JWT_SECRET:?JWT_SECRET must be set}
       - ENV_MODE=${ENV_MODE:-SAAS}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:3000}
     networks:
       - timesheet-production-net
     depends_on:
@@ -136,6 +137,7 @@ services:
     environment:
       - NODE_ENV=production
       - PORT=3002
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:3000}
       - GATEWAY_SESSION_URL=http://api-gateway:3001/api/auth/validate-session
       - OLLAMA_URL=http://ollama:11434
       - OLLAMA_MODEL=qwen2.5:7b
