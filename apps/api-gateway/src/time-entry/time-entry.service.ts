@@ -71,6 +71,19 @@ export class TimeEntryService {
       throw new ForbiddenException('Cannot modify time entry of another user');
     }
 
+    // Moving an entry to another project must not cross a tenant boundary.
+    if (dto.projectId && dto.projectId !== existing.projectId) {
+      const targetProject = await this.prisma.project.findUnique({
+        where: { id: dto.projectId },
+      });
+      if (!targetProject) {
+        throw new NotFoundException('Project not found');
+      }
+      if (tenantId && targetProject.tenantId !== tenantId) {
+        throw new ForbiddenException('Cannot associate time entry with a project belonging to another tenant');
+      }
+    }
+
     return this.prisma.timeEntry.update({
       where: { id },
       data: {
