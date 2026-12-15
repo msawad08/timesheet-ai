@@ -86,6 +86,8 @@ services:
       - REDIS_URL=redis://redis:6379
       - JWT_SECRET=${JWT_SECRET:-ProductionSuperSecretJWTKey987654321}
       - ENV_MODE=${ENV_MODE:-SAAS}
+      - OLLAMA_URL=http://ollama:11434
+      - OLLAMA_EMBED_MODEL=nomic-embed-text
     networks:
       - timesheet-network
     depends_on:

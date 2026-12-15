@@ -1,10 +1,24 @@
-import { Injectable, NotFoundException, ForbiddenException } from '@nestjs/common';
+import { Injectable, NotFoundException, ForbiddenException, Optional } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateTimeEntryDto, UpdateTimeEntryDto } from '@libs/shared-dto';
+import { EmbeddingService, toVectorLiteral } from './embedding.service';
 
 @Injectable()
 export class TimeEntryService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly embeddings?: EmbeddingService
+  ) {}
+
+  /** Stores an embedding for the entry's text. Failures are ignored. */
+  private async storeEmbedding(entryId: string, text: string | null | undefined) {
+    if (!this.embeddings || !text) return;
+    const vector = await this.embeddings.embed(text);
+    if (!vector) return;
+    await this.prisma.$executeRaw`
+      UPDATE "TimeEntry" SET embedding = ${toVectorLiteral(vector)}::vector WHERE id = ${entryId}
+    `;
+  }
 
   async findAllForUser(userId: string, tenantId?: string) {
     const where: any = { userId };
@@ -36,7 +50,7 @@ export class TimeEntryService {
       throw new ForbiddenException('Cannot associate time entry with a project belonging to another tenant');
     }
 
-    return this.prisma.timeEntry.create({
+    const entry = await this.prisma.timeEntry.create({
       data: {
         userId,
         projectId: dto.projectId,
@@ -51,6 +65,9 @@ export class TimeEntryService {
         },
       },
     });
+
+    await this.storeEmbedding(entry.id, entry.enrichedComment);
+    return entry;
   }
 
   async update(id: string, dto: UpdateTimeEntryDto, userId: string, tenantId?: string) {

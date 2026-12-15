@@ -100,8 +100,8 @@ model TimeEntry {
   user            User                        @relation(fields: [userId], references: [id], onDelete: Cascade)
   project         Project                     @relation(fields: [projectId], references: [id], onDelete: Cascade)
   
-  // Vector embeddings for semantic search matching (384 dimensions from Ollama / nomic-embed / all-MiniLM)
-  embedding       Unsupported("vector(384)")?
+  // Vector embeddings for semantic search matching (768 dimensions from Ollama nomic-embed-text)
+  embedding       Unsupported("vector(768)")?
 
   @@index([userId, date])
   @@index([projectId])

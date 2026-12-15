@@ -70,7 +70,7 @@ export async function matchProject(
   if (embedding && embedding.length > 0) {
     try {
       const vectorHits: any[] = await prisma.$queryRaw`
-        SELECT "projectId", (1 - (embedding <=> ${embedding}::vector)) as cosine_sim
+        SELECT "projectId", (1 - (embedding <=> ${`[${embedding.join(',')}]`}::vector)) as cosine_sim
         FROM "TimeEntry"
         WHERE "userId" = ${userId}
           AND embedding IS NOT NULL
