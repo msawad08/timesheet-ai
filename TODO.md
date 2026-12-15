@@ -5,22 +5,23 @@ File references point to the code as of commit `0b0b8a9`.
 
 ## P0: Security (fix first)
 
-- [ ] **Self-role escalation.** `apps/api-gateway/src/user/user.service.ts` `updateRole` never checks the caller's role. Any DEVELOPER can `PUT /api/users/:id/role` with `ADMIN` on their own account. Add role guards to `UserController` (invite, role change, delete).
-- [ ] **Self-serve ADMIN registration into existing tenants.** `apps/api-gateway/src/auth/auth.service.ts` `register` reuses an existing tenant found by slug and creates the new user as `ADMIN`. Require an invite or a separate tenant-creation flow.
-- [ ] **No role checks on project routes.** `apps/api-gateway/src/project/project.controller.ts` lets any authenticated user create, update and delete projects. Deleting a project cascades to its time entries.
-- [ ] **AI worker unauthenticated fallback.** `apps/ai-worker/src/main.ts` `validateSession` falls back to the `dev@default.com` user even with no token, and returns a mock user when `NODE_ENV !== 'production'`. Remove both fallbacks and fail closed in every environment.
-- [ ] **Cross-tenant leak in project matching.** `apps/ai-worker/src/matching/project-matcher.ts`: when the user has no project assignments, the query drops the filter and matches active projects from all tenants. Always scope by `tenantId`.
-- [ ] **Cross-tenant write on time-entry update.** `apps/api-gateway/src/time-entry/time-entry.service.ts` `update` does not check that a new `projectId` belongs to the caller's tenant.
-- [ ] **Hardcoded and default secrets.**
+- [x] **Self-role escalation.** `apps/api-gateway/src/user/user.service.ts` `updateRole` never checks the caller's role. Any DEVELOPER can `PUT /api/users/:id/role` with `ADMIN` on their own account. Add role guards to `UserController` (invite, role change, delete).
+- [x] **Self-serve ADMIN registration into existing tenants.** `apps/api-gateway/src/auth/auth.service.ts` `register` reuses an existing tenant found by slug and creates the new user as `ADMIN`. Require an invite or a separate tenant-creation flow.
+- [x] **No role checks on project routes.** `apps/api-gateway/src/project/project.controller.ts` lets any authenticated user create, update and delete projects. Deleting a project cascades to its time entries.
+- [x] **AI worker unauthenticated fallback.** `apps/ai-worker/src/main.ts` `validateSession` falls back to the `dev@default.com` user even with no token, and returns a mock user when `NODE_ENV !== 'production'`. Remove both fallbacks and fail closed in every environment.
+- [x] **Cross-tenant leak in project matching.** `apps/ai-worker/src/matching/project-matcher.ts`: when the user has no project assignments, the query drops the filter and matches active projects from all tenants. Always scope by `tenantId`.
+- [x] **Automatic login with a known password (web).** `apps/web/.../layout.tsx` signed every visitor in as `dev@default.com`. Login also prefilled credentials and entered the dashboard on failure. Fixed.
+- [x] **Cross-tenant write on time-entry update.** `apps/api-gateway/src/time-entry/time-entry.service.ts` `update` does not check that a new `projectId` belongs to the caller's tenant.
+- [x] **Hardcoded and default secrets.**
   - JWT secret falls back to `'development-secret'` in `auth.service.ts` and `jwt.strategy.ts`.
   - Invited users get the password `Password123!` (`user.service.ts`). Generate per-user invite passwords or send an invite link.
   - `docker-compose.prod.yml` defaults the JWT, Postgres and Redis passwords to fixed strings.
   - Postgres, Redis and Ollama ports are published to the host in the prod compose file.
 - [ ] **Token storage and sessions.**
-  - Access and refresh tokens are stored in `localStorage`, so any XSS can read them. Move to httpOnly cookies.
-  - Refresh tokens are never revoked (`isRevoked` is never set) and there is no logout endpoint. Add rotation and revocation.
-  - CORS is `origin: '*'` with `credentials: true` (`apps/api-gateway/src/main.ts`). Use an explicit origin list.
-- [ ] **Seed credentials.** `libs/core-prisma/prisma/seed.ts` creates `admin@default.com` and `dev@default.com` with a shared known password. Verify the bcrypt hash actually matches `Password123!`, and never run the seed against a real environment.
+  - [ ] Access and refresh tokens are stored in `localStorage`, so any XSS can read them. Move to httpOnly cookies. *Open: needs a decision on cookie domain, SameSite policy and CSRF protection.*
+  - [x] Refresh tokens rotate, reuse revokes all sessions, and `POST /api/auth/logout` exists.
+  - [x] CORS uses an explicit `CORS_ORIGINS` allowlist.
+- [x] **Seed credentials.** `libs/core-prisma/prisma/seed.ts` creates `admin@default.com` and `dev@default.com` with a shared known password. Verify the bcrypt hash actually matches `Password123!`, and never run the seed against a real environment.
 
 ## P1: Functional correctness
 
