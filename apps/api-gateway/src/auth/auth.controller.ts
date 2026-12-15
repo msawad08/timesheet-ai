@@ -32,6 +32,12 @@ export class AuthController {
     return this.authService.refresh(dto);
   }
 
+  @Post('logout')
+  @HttpCode(HttpStatus.OK)
+  async logout(@Body() dto: RefreshTokenDto) {
+    return this.authService.logout(dto);
+  }
+
   @Get('validate-session')
   @HttpCode(HttpStatus.OK)
   async validateSession(@Headers('authorization') authHeader?: string) {

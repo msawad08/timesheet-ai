@@ -113,19 +113,35 @@ export class AuthService {
       include: { user: true },
     });
 
-    if (!record || record.isRevoked || record.expiresAt < new Date()) {
+    if (!record || record.expiresAt < new Date()) {
       throw new UnauthorizedException('Invalid or expired refresh token');
     }
 
-    const payload = {
-      sub: record.user.id,
-      email: record.user.email,
-      role: record.user.role,
-      tenantId: record.user.tenantId,
-    };
+    // A revoked token being presented again suggests it was stolen and reused.
+    // Revoke every session for that user.
+    if (record.isRevoked) {
+      await this.prisma.refreshToken.updateMany({
+        where: { userId: record.userId, isRevoked: false },
+        data: { isRevoked: true },
+      });
+      throw new UnauthorizedException('Invalid or expired refresh token');
+    }
 
-    const accessToken = this.jwtService.sign(payload);
-    return { accessToken };
+    // Rotate: the presented token is single-use.
+    await this.prisma.refreshToken.update({
+      where: { id: record.id },
+      data: { isRevoked: true },
+    });
+
+    return this.generateTokens(record.user);
+  }
+
+  async logout(dto: RefreshTokenDto) {
+    await this.prisma.refreshToken.updateMany({
+      where: { token: dto.refreshToken, isRevoked: false },
+      data: { isRevoked: true },
+    });
+    return { success: true };
   }
 
   async validateSession(rawToken: string) {
