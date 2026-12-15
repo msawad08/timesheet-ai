@@ -31,7 +31,7 @@ File references point to the code as of commit `0b0b8a9`.
   - Nothing writes `embedding` on `TimeEntry` create, so semantic matching never returns results.
   - Decide on one embedding dimension, migrate, and store embeddings on create.
 - [x] **Silent mock data in the UI.** Fixed for team, projects and reports: load failures show an error, and failed mutations no longer change the UI. `apps/web/src/app/(dashboard)/team/page.tsx`, `reports/page.tsx` and `projects/page.tsx` show invented data when the API fails. Show an explicit offline state instead.
-- [ ] **Chat endpoint cost and robustness.** Input length is capped at 2000 characters. *Still open: rate limiting, and the double LLM call.* Each message makes two LLM calls (streamed text, then structured parsing) with no caching or rate limiting. User text is interpolated directly into the prompt. Add rate limits and input length caps.
+- [ ] **Chat endpoint cost and robustness.** Input is capped at 2000 characters and requests are rate-limited per user (`AI_RATE_LIMIT_PER_MINUTE`). *Still open: the limiter is per process, and the double LLM call.* Each message makes two LLM calls (streamed text, then structured parsing) with no caching or rate limiting. User text is interpolated directly into the prompt. Add rate limits and input length caps.
 - [x] **Docs drift.** Clone URL fixed and `DEV_BYPASS_AUTH` removed.
   - README clone URL is `mohammedsawad-keianza/timesheet-ai`, but the remote is `msawad08/timesheet-ai`.
   - `.env.example` sets `DEV_BYPASS_AUTH="true"`, which the worker reads.
@@ -39,10 +39,10 @@ File references point to the code as of commit `0b0b8a9`.
 
 ## P2: Testing and CI
 
-- [ ] **Replace the mocked isolation e2e test with a real one.** `apps/api-gateway/test/tenant-isolation.e2e-spec.ts` runs against an in-memory Prisma mock. Add an integration test against real Postgres.
-- [ ] **CI needs a Postgres service** for integration tests.
-- [ ] **Add tests** for the web app and AI worker, which currently have none.
-- [ ] **Add CI steps:** lint, Docker image build, `npm audit`, and coverage reporting.
+- [x] **Real-database isolation test.** Added `apps/api-gateway/test/tenant-isolation-db.e2e-spec.ts`, which runs when `DATABASE_URL` is set. The original mock-based spec remains.
+- [x] **CI needs a Postgres service.** Added. CI applies migrations and seeds before tests.
+- [ ] **Add tests** for the web app, which has none. The AI worker now has Jest tests for rate limiting and tenant-scoped matching.
+- [ ] **Add CI steps:** lint, Docker image build and coverage reporting. A production `npm audit` runs at high severity, non-blocking.
 
 ## P3: Maintainability
 
